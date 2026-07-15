@@ -59,17 +59,18 @@ host) for free.
   Stripe/NOWPayments webhook handlers — all build and type-check clean.
 - Admin login: `admin@admin.com` / `1234567890`, promoted to `ADMIN` role
   directly in the DB.
-- Stalwart (native Windows, no Docker): downloaded to
-  `C:\Users\ikech\stalwart-server\bin\stalwart.exe`, first-run setup wizard
-  completed (hostname `mail.local.test`, default domain `local.test`, TLS
-  auto-obtain off, manual DNS/cert management), `etc\config.toml` written,
-  running normally (not bootstrap mode). Admin login is
-  `admin@local.test` — the real per-install credentials Stalwart generated
-  at the end of the wizard, already in `.env` as `STALWART_ADMIN_USER` /
-  `STALWART_ADMIN_PASSWORD` (not the original `STALWART_RECOVERY_ADMIN`
-  bootstrap password, which stops working once setup finishes).
+- Stalwart (native Windows, no Docker): downloaded `stalwart.exe` to a local
+  `stalwart-server\bin\` folder (see "Local development without Docker"
+  below for the layout), first-run setup wizard completed (hostname
+  `mail.local.test`, default domain `local.test`, TLS auto-obtain off,
+  manual DNS/cert management), `etc\config.toml` written, running normally
+  (not bootstrap mode). Admin login is `admin@local.test` — the real
+  per-install credentials Stalwart generated at the end of the wizard, kept
+  in `.env` as `STALWART_ADMIN_USER` / `STALWART_ADMIN_PASSWORD` (not the
+  original `STALWART_RECOVERY_ADMIN` bootstrap password, which stops
+  working once setup finishes).
 - Mailbox provisioning end-to-end: create domain → create mailbox → suspend
-  → resume → reset password → delete, all tested against the live server.
+  → resume → reset password → delete, all tested against a live server.
 
 **Still not verified:** `src/lib/payments/nowpayments.ts` — the invoice
 request shape and IPN signature scheme are best-effort from documentation,
@@ -78,11 +79,11 @@ payment before opening checkout to real customers.
 
 **To resume Stalwart locally after a terminal restart:**
 ```bash
-cd C:\Users\ikech\stalwart-server
+cd <path-to-stalwart-server>
 ./bin/stalwart.exe --config ./etc/config.toml
 ```
-(No `STALWART_RECOVERY_ADMIN` needed anymore — `etc\config.toml` already
-exists, so it boots straight into normal mode instead of the setup wizard.)
+(No `STALWART_RECOVERY_ADMIN` needed once `etc\config.toml` exists — it
+boots straight into normal mode instead of the setup wizard.)
 
 ---
 
@@ -193,24 +194,39 @@ The `cron` container runs `scripts/expire-rentals.ts` every 15 minutes:
 
 ## Local development without Docker
 
-This repo currently has state for exactly that: Postgres is natively
-installed and migrated, and Stalwart is downloaded/extracted to
-`C:\Users\ikech\stalwart-server\bin\stalwart.exe`, set up and running
-normally (see "Mailbox provisioning" at the top for the resume command).
-
 `lib/stalwart.ts` just needs `STALWART_ADMIN_URL` pointed at wherever
-Stalwart is reachable — `http://localhost:8080` for this native setup,
-`http://stalwart:8080` inside the Docker Compose network. No CLI, no
-`STALWART_EXEC_MODE` toggle.
+Stalwart is reachable — `http://localhost:8080` for a native local install,
+`http://stalwart:8080` inside the Docker Compose network. No CLI involved.
 
-1. Postgres: already done — `postgresql-x64-16` service running, `mailrent`
-   db/role created, `.env`'s `DATABASE_URL` already points at it.
-2. Stalwart: already set up — see the resume command above if the terminal
-   running it gets restarted.
+1. **Postgres**: install natively, create a database/role, and set
+   `DATABASE_URL` in `.env` to point at it.
+2. **Stalwart**: download the binary for your platform from
+   [github.com/stalwartlabs/stalwart/releases](https://github.com/stalwartlabs/stalwart/releases),
+   put it in a `bin\` folder alongside empty `etc\`, `data\`, `logs\`
+   folders, then run it:
+   ```bash
+   cd <path-to-stalwart-server>
+   ./bin/stalwart.exe --config ./etc/config.toml
+   ```
+   With no `etc\config.toml` yet, it starts in **bootstrap mode** and serves
+   a first-run setup wizard at `http://localhost:8080/`. Notes from doing
+   this on Windows:
+   - The "Server Hostname" field rejects a bare `localhost` — use a dotted
+     hostname like `mail.local.test`.
+   - Turn **off** "Automatically Obtain TLS Certificate" (no public
+     domain/internet-facing cert available for local dev) and leave
+     TLS/DNS management as Manual.
+   - Storage/logging paths default to Unix paths (`/var/lib/stalwart/`,
+     `/var/log/stalwart/`) — point them at your local `data\`/`logs\`
+     folders instead.
+   - On "Finish setup" Stalwart generates a real admin account
+     (`admin@<your-default-domain>` + a generated password) — put those in
+     `.env` as `STALWART_ADMIN_USER`/`STALWART_ADMIN_PASSWORD`, then restart
+     the server (now that `etc\config.toml` exists, it boots straight into
+     normal mode instead of the wizard).
 3. Then:
    ```bash
    npm install
+   npx prisma migrate deploy
    npm run dev
    ```
-   (migrations are already applied — no need to re-run `prisma migrate dev`
-   unless `prisma/schema.prisma` changes again).

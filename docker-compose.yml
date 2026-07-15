@@ -1,0 +1,84 @@
+name: mailrent
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mailrent}
+      POSTGRES_USER: ${POSTGRES_USER:-mailrent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mailrent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  stalwart:
+    image: stalwartlabs/stalwart:v0.16
+    container_name: stalwart
+    restart: unless-stopped
+    ports:
+      - "25:25"
+      - "587:587"
+      - "465:465"
+      - "143:143"
+      - "993:993"
+      - "110:110"
+      - "995:995"
+      - "4190:4190"
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+
+  app:
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mailrent}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mailrent}
+      STALWART_ADMIN_URL: http://stalwart:8080
+
+  cron:
+    build:
+      context: .
+      target: cron
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mailrent}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mailrent}
+      STALWART_ADMIN_URL: http://stalwart:8080
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      MAIL_ADMIN_DOMAIN: ${MAIL_ADMIN_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+      - stalwart
+
+volumes:
+  postgres-data:
+  stalwart-etc:
+  stalwart-data:
+  caddy-data:
+  caddy-config:

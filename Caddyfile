@@ -1,0 +1,7 @@
+{$APP_DOMAIN} {
+	reverse_proxy app:3000
+}
+
+{$MAIL_ADMIN_DOMAIN} {
+	reverse_proxy stalwart:8080
+}

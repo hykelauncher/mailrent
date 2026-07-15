@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum DomainType {
+  DISPOSABLE
+  PROFESSIONAL
+}
+
+enum RentalStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  STRIPE
+  NOWPAYMENTS
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentKind {
+  NEW
+  RENEWAL
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  createdAt    DateTime  @default(now())
+  rentals      Rental[]
+  payments     Payment[]
+}
+
+model Domain {
+  id           String     @id @default(cuid())
+  name         String     @unique
+  type         DomainType
+  mxConfigured Boolean    @default(false)
+  isEnabled    Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  rentals      Rental[]
+  plans        Plan[]
+}
+
+model Plan {
+  id           String      @id @default(cuid())
+  name         String
+  domainType   DomainType
+  durationDays Int
+  priceCents   Int
+  currency     String      @default("USD")
+  quotaMB      Int         @default(1024)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  domain       Domain?     @relation(fields: [domainId], references: [id])
+  domainId     String?
+  rentals      Rental[]
+}
+
+model Rental {
+  id                String       @id @default(cuid())
+  user              User         @relation(fields: [userId], references: [id])
+  userId            String
+  domain            Domain       @relation(fields: [domainId], references: [id])
+  domainId          String
+  plan              Plan         @relation(fields: [planId], references: [id])
+  planId            String
+  localPart         String
+  fullAddress       String       @unique
+  status            RentalStatus @default(PENDING_PAYMENT)
+  autoRenew         Boolean      @default(false)
+  startsAt          DateTime?
+  expiresAt         DateTime?
+  stalwartAccountId String?
+  suspendedAt       DateTime?
+  credentialReveal  String? // AES-GCM encrypted mailbox password, shown once then cleared
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  payments          Payment[]
+
+  @@index([status, expiresAt])
+}
+
+model Payment {
+  id          String          @id @default(cuid())
+  user        User            @relation(fields: [userId], references: [id])
+  userId      String
+  rental      Rental?         @relation(fields: [rentalId], references: [id])
+  rentalId    String?
+  provider    PaymentProvider
+  providerRef String          @unique
+  kind        PaymentKind
+  amountCents Int
+  currency    String          @default("USD")
+  status      PaymentStatus   @default(PENDING)
+  rawPayload  Json?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
